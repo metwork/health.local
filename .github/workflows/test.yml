@@ -1,0 +1,28 @@
+name: Test health.local
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          if [ -f package.json ]; then
+            npm ci --ignore-scripts
+            npm run check
+          fi
+          node --test
+      - name: Check Compose and container startup
+        run: |
+          export HMAC_SECRET="$(openssl rand -hex 32)" READ_TOKEN="$(openssl rand -hex 32)"
+          docker compose config --quiet
+          docker compose up --wait --wait-timeout 90 --build
+          curl -fsS http://localhost:8787/healthz
+          docker compose down
