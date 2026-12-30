@@ -29,7 +29,7 @@ The health check probes /healthz every 30 seconds. To update, back up first, the
 
 ### Connect your iPhone
 
-Compose binds to loopback by default. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Only expose POST /webhook. The server itself has no TLS or rate limiting. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
+Docker publishes port 8787 on all host interfaces by default. Restrict direct access to trusted hosts. For local-only access, set PORT=127.0.0.1:8787 in .env. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Only expose POST /webhook. The server itself has no TLS or rate limiting. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
 
 Example Caddy site on the same host, with a placeholder hostname:
 
@@ -46,7 +46,7 @@ Example Caddy site on the same host, with a placeholder hostname:
         }
     }
 
-For Caddy on a different machine, set BIND_IP in .env to the Docker host's LAN address, for example 192.168.1.10. Set PORT if 8787 is already in use. Run docker compose up -d again and use that address and port in the Caddy upstream and local curl examples. Restrict access to the proxy and trusted hosts. Do not forward the API port on the router.
+For Caddy on a different machine, use the Docker host's LAN address in the Caddyfile, for example `reverse_proxy 192.168.1.10:8787`. No extra configuration is needed on the Docker host. If you change PORT in .env, run `docker compose up -d` and update the port in Caddy and the curl examples. Do not forward the API port on the router.
 
 For a containerized proxy, join the same private Docker network and use health-local:8080 instead.
 

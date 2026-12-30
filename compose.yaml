@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "${BIND_IP:-127.0.0.1}:${PORT:-8787}:8080"
+      - "${PORT:-8787}:8080"
     environment:
       HMAC_SECRET: "${HMAC_SECRET:?Run sh start.sh or configure HMAC_SECRET in .env}"
       READ_TOKEN: "${READ_TOKEN:?Set READ_TOKEN in .env}"
