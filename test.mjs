@@ -1,3 +1,6 @@
+import {totpCode} from './credentials.mjs';
+import {validPassword} from './shared/password-rule.mjs';
+import {openAccess,setupLink} from './access.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
@@ -8,14 +11,32 @@ import {once} from 'node:events';
 import {build} from './server.mjs';
 
 const key='a'.repeat(48), token='b'.repeat(48);
+const password='Only for tests 123!';
 const date='2026-07-12', time=date+'T05:30:00Z';
 const data=(sequence,x,minute=sequence)=>({timestamp:new Date(Date.parse(time)+60000*minute).toISOString(),
   source:'healthkit_ios',app_version:'1.9.0',sequence,...x});
 async function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'health-test-'));
-  let s,base;
+  let s,base,now=Date.parse('2026-12-30T12:00:00Z');
+  const file=join(dir,'db');
+  const issue=()=>s.setup('https://localhost')?.split('#setup=')[1];
+  const ui=async body=>fetch(base+'/session',{method:'POST',
+    headers:{'X-Health-UI':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
+  const otp=secret=>totpCode(secret,Math.floor(now/30000));
+  const register=async(remember=true)=>{
+    const key=issue();
+    const start=await ui({action:'start',key});
+    assert.equal(start.status,200);
+    const {secret,matrix}=await start.json();
+    assert.ok(matrix.length>20);
+    const code=otp(secret);
+    const auth=await ui({action:'finish',key,password,code,remember});
+    assert.equal(auth.status,200);
+    return {auth,key,secret,code,cookie:auth.headers.get('set-cookie').split(';')[0]};
+  };
+  const page=async cookie=>(await fetch(base+'/session',{headers:{cookie}})).json();
   async function open(){
-    s=build(join(dir,'db'),key,token);
+    s=build(file,key,token,()=>now);
     s.listen(0,'127.0.0.1');
     await once(s,'listening');
     base='http://127.0.0.1:'+s.address().port;
@@ -31,7 +52,7 @@ async function fixture(t) {
     assert.equal(res.status,status);
     return res.json();
   };
-  return {base,get,post,read:async kind=>(await get('/records?type='+kind)).records,
+  return {base,get,post,page,ui,register,issue,otp,file,advance:ms=>{now+=ms;},read:async kind=>(await get('/records?type='+kind)).records,
     restart:async()=>{await close();await open();}};
 }
 test('Authentication, ping, malformed input',async t=>{
@@ -83,7 +104,7 @@ test('10k measurements, warning, filter and pagination',async t=>{
   assert.deepEqual(await read('heart_rate&until='+date),[]);
 });
 test('Dashboard sessions are separate from API auth, expire on logout and cannot expose samples',async t=>{
-  const {base}=await fixture(t);
+  const {base,register}=await fixture(t);
   const headers={'X-Health-UI':'1',authorization:'Bearer '+token};
   const page='/dashboard?from='+date+'&to='+date;
   for(const path of ['/','/app.js','/style.css']) {
@@ -93,7 +114,8 @@ test('Dashboard sessions are separate from API auth, expire on logout and cannot
   }
   assert.equal((await fetch(base+page,{headers})).status,401);
   assert.equal((await fetch(base+'/session',{method:'POST',headers:{authorization:headers.authorization}})).status,403);
-  const auth=await fetch(base+'/session',{method:'POST',headers});
+  assert.equal((await fetch(base+'/session',{method:'POST',headers})).status,400);
+  const {auth}=await register();
   const set=auth.headers.get('set-cookie');
   assert.match(set,/HttpOnly; Secure; SameSite=Strict/);
   const cookie={cookie:set.split(';')[0]};
@@ -106,9 +128,8 @@ test('Dashboard sessions are separate from API auth, expire on logout and cannot
   assert.equal((await fetch(base+page,{headers:cookie})).status,401);
 });
 test('Berlin midnight, overlap, missing days and Apple totals',async t=>{
-  const {post,base}=await fixture(t);
-  const headers={'X-Health-UI':'1',authorization:'Bearer '+token};
-  const auth=await fetch(base+'/session',{method:'POST',headers});
+  const {post,base,register}=await fixture(t);
+  const {auth}=await register();
   const cookie=auth.headers.get('set-cookie').split(';')[0];
   const a='2026-07-11T22:00:00Z',b='2026-07-12T00:00:00Z',c='2026-07-12T01:00:00Z';
   await post(data(1,{
@@ -125,4 +146,65 @@ test('Berlin midnight, overlap, missing days and Apple totals',async t=>{
   assert.equal(days.length,2);
   assert.equal(days[0].steps,undefined);
   assert.deepEqual(days[1],{date,count:2,steps:150,distance:1.7,energy:20,low:58,high:72,pulse:65,weight:70,rest:54,sleep:3,stages:[2,0,1,0]});
+});
+
+test('Piepen password requirements include Unicode and exclude spaces as symbols',()=>{
+  for(const s of ['a1!','a'.repeat(16),'abcde12345      ','!'.repeat(20)+'a','9!'.repeat(12),'a'.repeat(199)+'1!'])
+    assert.equal(validPassword(s),false);
+  assert.equal(validPassword('Ä'.repeat(14)+'1🙂'),true);
+  assert.equal(validPassword('b'.repeat(198)+'3!'),true);
+  assert.equal(totpCode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',1,8),'94287082');
+});
+test('Setup requires a current private link, strong password and paired second factor',async t=>{
+  const {issue,ui,advance,page}=await fixture(t);
+  const old=issue(),key=issue();
+  assert.equal((await ui({action:'start',key:old})).status,403);
+  const {secret}=await (await ui({action:'start',key})).json();
+  assert.ok(secret);
+  assert.equal((await ui({action:'finish',key,password:'test',code:'123456'})).status,400);
+  assert.equal((await ui({action:'finish',key,password,code:'bad'})).status,403);
+  advance(16*60000);
+  assert.equal((await ui({action:'finish',key,password,code:'123456'})).status,403);
+  advance(45*60000);
+  assert.equal((await ui({action:'start',key})).status,403);
+  assert.equal((await page('')).setup,true);
+});
+test('30 days across restarts, one-use codes, 12-hour alternative and expiry',async t=>{
+  const {register,restart,issue,page,otp,advance,ui}=await fixture(t);
+  const {cookie,key,secret,code,auth}=await register();
+  assert.match(auth.headers.get('set-cookie'),/Max-Age=2592000/);
+  const end=(await page(cookie)).expires;
+  assert.equal(issue(),undefined);
+  assert.equal((await ui({action:'start',key})).status,403);
+  await restart();
+  assert.equal((await page(cookie)).expires,end);
+  assert.equal((await ui({action:'login',password,code})).status,403);
+  advance(90000);
+  const login=await ui({action:'login',password,code:otp(secret),remember:false});
+  assert.equal(login.status,200);
+  assert.match(login.headers.get('set-cookie'),/Max-Age=43200/);
+  const temporary=login.headers.get('set-cookie').split(';')[0];
+  advance(12*3600000);
+  assert.equal((await page(temporary)).expires,null);
+  advance(29*86400000);
+  assert.equal((await page(cookie)).expires,end);
+  advance(12*3600000);
+  assert.equal((await page(cookie)).expires,null);
+});
+test('Reset invalidates logged-in devices without clearing health data',async t=>{
+  const {file,page,post,read,register}=await fixture(t);
+  const {cookie}=await register();
+  await post(data(1,{steps:[{uuid:'a',count:99}]}));
+  const db=openAccess(file);
+  assert.ok(setupLink(db,'https://example.org',true));
+  db.close();
+  assert.deepEqual(await read('steps'),[{uuid:'a',count:99}]);
+  const s=await page(cookie);
+  assert.equal(s.expires,null);
+  assert.equal(s.setup,true);
+});
+test('Repeated sign-in failures trigger backoff',async t=>{
+  const {ui}=await fixture(t);
+  for(let i=0;i<5;i++) assert.equal((await ui({action:'login'})).status,403);
+  assert.equal((await ui({action:'login'})).status,429);
 });

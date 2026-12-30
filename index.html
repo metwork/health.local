@@ -1,23 +1,98 @@
 <!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>health.local · Übersicht</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+<title>health.local</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
 </head><body>
-<header><nav><strong><svg width="35" height="32" viewBox="0 0 36 32" aria-hidden="true"><path d="M2 17H9L14 4L21 28L26 12L29 17H34" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>health<span>.local</span></strong>
-<div id="account" hidden><small id="sync"></small><button id="refresh" aria-label="Aktualisieren">↻</button><button id="logout">Abmelden</button></div></nav></header>
+<header><nav><strong class="brand"><svg width="35" height="32" viewBox="0 0 36 32" aria-hidden="true"><path d="M2 17H9L14 4L21 28L26 12L29 17H34" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>health<span>.local</span></strong>
+<div class="tools">
+  <small id="sync"></small>
+  <select id="language" aria-label="Sprache / Language"><option value="de">DE</option><option value="en">EN</option></select>
+  <div id="account" hidden><button id="refresh" aria-label="Aktualisieren / Refresh">↻</button><button id="logout" data-t="Abmelden|Sign out"></button></div>
+</div></nav></header>
 <main>
-<section id="login" hidden><form id="credentials" method="post">
-<svg viewBox="0 0 320 65" aria-hidden="true"><path d="M0 34H89L101 26L114 42L133 6L151 60L168 17L185 40L201 29L215 34H320" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
-<h1>Dein Gesundheitsarchiv</h1><p>Melde dich mit dem READ_TOKEN aus der .env deines Servers an.</p>
-<label for="token">Zugangsschlüssel</label><input id="token" type="password" autocomplete="current-password" required>
-<button class="primary">Anmelden</button><p id="error" role="alert"></p></form></section>
+<section id="login" hidden>
+  <div id="progress" hidden><b id="step"></b><div><i></i><i></i><i></i></div></div>
+  <h1 id="welcome"></h1>
+  <p id="lead"></p>
+  <form id="credentials" method="post">
+    <div id="unlock" hidden>
+      <label for="link" data-t="Privater Einrichtungslink|Private setup link"></label>
+      <input id="link" type="password" autocomplete="off">
+      <details><summary data-t="Wo finde ich den Link?|Where do I find the link?"></summary>
+        <p data-t="Führe diesen Befehl im Projektordner auf dem Server aus und füge den ausgegebenen Link oben ein. Er gilt eine Stunde.|Run this command in the project directory on the server and paste the printed link above. It is valid for one hour."></p>
+        <code>docker compose exec health-local node scripts/reset-access.mjs</code>
+      </details>
+    </div>
+    <div id="passwordBox" hidden>
+      <label for="password" data-t="Passwort|Password"></label>
+      <input type="password" id="password" autocomplete="current-password">
+      <div id="newPassword" hidden>
+        <div id="rules">
+          <span id="length" data-t="16–200 Zeichen|16–200 characters"></span>
+          <span id="letter" data-t="Buchstabe|Letter"></span>
+          <span id="number" data-t="Zahl|Number"></span>
+          <span id="symbol" data-t="Sonderzeichen|Symbol"></span>
+        </div>
+        <label for="repeat" data-t="Passwort wiederholen|Confirm password"></label>
+        <input type="password" id="repeat" autocomplete="new-password">
+      </div>
+    </div>
+    <div id="pair" hidden>
+      <canvas id="qr" aria-label="QR-Code / QR code"></canvas>
+      <details><summary data-t="Schlüssel manuell eingeben|Enter key manually"></summary><code id="seed"></code></details>
+    </div>
+    <div id="factor" hidden>
+      <label for="code" data-t="Code aus der Authenticator-App|Authenticator code"></label>
+      <input type="text" id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+      <label class="remember"><input id="remember" type="checkbox" checked><span data-t="30 Tage angemeldet bleiben|Stay signed in for 30 days"></span></label>
+    </div>
+    <div id="ready" hidden><p data-t="Bestehende Daten bleiben erhalten. Life Dashboard sendet weiterhin an /webhook. Neue Daten erscheinen nach der nächsten Synchronisierung.|Existing records are preserved. Life Dashboard still sends to /webhook. New records appear after the next sync."></p></div>
+    <button id="submit" class="primary"></button>
+    <button type="button" id="back" data-t="Zurück|Back" hidden></button>
+  </form>
+  <p id="error" role="alert"></p>
+</section>
 <section id="overview" hidden>
-<div class="top"><h1>Übersicht</h1><div id="ranges"><button data-n="7">7 Tage</button><button data-n="30">30 Tage</button><button data-n="90">90 Tage</button><button data-n="365">1 Jahr</button></div></div>
-<form id="dates"><label>Von <input id="from" type="date" required></label><label>Bis <input id="to" type="date" required></label><button>Anzeigen</button></form>
-<p id="info" role="status"></p><div id="metrics"></div>
-<article><div class="top"><div><h2 id="title"></h2><p id="subtitle"></p></div><b id="detail" aria-live="polite"></b></div>
-<canvas id="plot" tabindex="0" role="img" aria-label="Tagesverlauf. Mit Pfeiltasten durch die Tage navigieren."></canvas>
-<div id="legend"></div></article>
-<article><h2>Tageswerte</h2><div class="scroll"><table><thead><tr><th>Datum</th><th>Schritte</th><th>km</th><th>Aktiv · kcal</th><th>Schlaf</th><th>Ø Puls</th><th>Ruhepuls</th><th>kg</th></tr></thead><tbody id="rows"></tbody></table></div></article>
-<footer>Zeitzone Europe/Berlin · Tageswerte nach Gerätedatum · Ein Strich steht für fehlende Daten.</footer>
-</section></main></body></html>
+  <div class="top">
+    <h1 data-t="Übersicht|Overview"></h1>
+    <div id="ranges">
+      <button data-n="7" data-t="7 Tage|7 days"></button><button data-n="30" data-t="30 Tage|30 days"></button>
+      <button data-n="90" data-t="90 Tage|90 days"></button><button data-n="365" data-t="1 Jahr|1 year"></button>
+    </div>
+  </div>
+  <form id="dates">
+    <label><span data-t="Von|From"></span><input id="from" type="date" required></label>
+    <label><span data-t="Bis|To"></span><input id="to" type="date" required></label>
+    <button data-t="Anzeigen|Apply"></button>
+  </form>
+  <p id="info" role="status"></p>
+  <section id="report" hidden>
+    <div id="metrics"></div>
+    <article>
+      <div class="top">
+        <div><h2 id="title"></h2><p id="subtitle"></p></div>
+        <select id="measure" aria-label="Messreihe / Metric"></select>
+      </div>
+      <div id="detail"></div>
+      <canvas id="plot" tabindex="0" role="img"></canvas>
+      <div id="legend"></div>
+      <p class="note" id="rollingHint"></p>
+    </article>
+    <div id="panels">
+      <article><h2 data-t="Zeitraumvergleich|Period comparison"></h2>
+        <p id="period"></p><div id="compare"></div><p class="note" id="coverage"></p>
+      </article>
+      <article><h2 data-t="Zusammenhänge|Relationships"></h2>
+        <p data-t="Nur abgeschlossene Tage mit beiden Werten|Completed days with both measurements"></p>
+        <div id="relations"></div>
+        <p class="note" data-t="Pearson r von −1 bis +1, ab 14 Wertepaaren mit Streuung. Ein Zusammenhang belegt keine Ursache.|Pearson r from −1 to +1, with at least 14 varying pairs. A correlation does not establish cause."></p>
+      </article>
+    </div>
+    <article><div class="top"><h2 data-t="Tageswerte|Daily readings"></h2><small data-t="Neueste zuerst|Newest first"></small></div>
+      <div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+    </article>
+    <p class="note" data-t="Zeitzone Europe/Berlin · Tageswerte nach Gerätedatum · Ein Strich steht für fehlende Daten.|Europe/Berlin time · Daily totals use the device date · A dash indicates missing data."></p>
+  </section>
+</section>
+<footer>health.local <span id="version"></span></footer>
+</main></body></html>

@@ -10,4 +10,4 @@ if [ ! -e .env ]; then
 fi
 docker compose up -d --build
 docker compose port health-local 8080
-echo 'Find HMAC_SECRET in .env.'
+echo 'Find HMAC_SECRET in .env and the private setup link in docker compose logs health-local.'

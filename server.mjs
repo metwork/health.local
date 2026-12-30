@@ -7,11 +7,11 @@ const equal=(a,b)=> {
   const x=Buffer.from(a??''), y=Buffer.from(b);
   return x.length===y.length && timingSafeEqual(x,y);
 };
-export function build(path,secret,token) {
+export function build(path,secret,token,clock=Date.now) {
   if(!secret || !token || secret.length<32 || token.length<32 || secret===token)
     throw Error('Set distinct HMAC_SECRET and READ_TOKEN (32+ characters each)');
   const {db,ingest}=archive(path);
-  const ui=dashboard(db,token);
+  const ui=dashboard(db,path,clock);
   const server=createServer({requestTimeout:60000,headersTimeout:15000},async(req,res)=>{
     const send=(code,data)=> {
       res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -70,13 +70,17 @@ export function build(path,secret,token) {
       if(!res.headersSent) send(500,{error:'internal'});
     }
   });
-  server.on('close',()=>db.close());
+  server.on('close',()=>{ui.close(); db.close();});
+  server.setup=ui.setup;
   return server;
 }
 if(import.meta.main) {
   process.umask(0o077);
   const env=process.env;
   const server=build(env.DB_PATH??'health.sqlite',env.HMAC_SECRET,env.READ_TOKEN);
-  server.listen(8080,env.HOST??'127.0.0.1');
+  server.listen(8080,env.HOST??'127.0.0.1',()=>{
+    const link=server.setup(env.HEALTH_ORIGIN||'http://localhost:8080');
+    if(link) console.log('Private setup link (one hour, single use): '+link);
+  });
   for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>server.close());
 }

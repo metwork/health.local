@@ -7,3 +7,13 @@
 !index.html
 !app.js
 !style.css
+!package.json
+!package-lock.json
+!access.mjs
+!credentials.mjs
+!summary.mjs
+!charts.js
+!shared/
+!shared/*.mjs
+!scripts/
+!scripts/*.mjs

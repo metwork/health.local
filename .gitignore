@@ -14,3 +14,7 @@ __pycache__/
 data/
 backups/
 !.env.example
+node_modules/
+!package.json
+!package-lock.json
+*.auth*
