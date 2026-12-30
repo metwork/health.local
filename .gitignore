@@ -1,0 +1,16 @@
+.env
+*.sqlite*
+*.bak
+.env.*
+*.db
+*.db-*
+*.zip
+*.json
+*.ndjson
+*.xml
+*.csv
+*.log
+__pycache__/
+data/
+backups/
+!.env.example
