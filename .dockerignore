@@ -3,3 +3,7 @@
 !server.mjs
 !Dockerfile
 !backup.mjs
+!dashboard.mjs
+!index.html
+!app.js
+!style.css

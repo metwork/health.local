@@ -1,3 +1,4 @@
+import {dashboard} from './dashboard.mjs';
 import {createServer} from 'node:http';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {archive} from './archive.mjs';
@@ -10,6 +11,7 @@ export function build(path,secret,token) {
   if(!secret || !token || secret.length<32 || token.length<32 || secret===token)
     throw Error('Set distinct HMAC_SECRET and READ_TOKEN (32+ characters each)');
   const {db,ingest}=archive(path);
+  const ui=dashboard(db,token);
   const server=createServer({requestTimeout:60000,headersTimeout:15000},async(req,res)=>{
     const send=(code,data)=> {
       res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -36,6 +38,7 @@ export function build(path,secret,token) {
           return send(422,{error:'payload'});
         return send(200,ingest(raw,p));
       }
+      if(await ui(req,res,send)) return;
       if(req.method!=='GET') return send(404,{error:'route'});
       if(req.url==='/healthz') return send(200,{ok:true});
       if(!equal(req.headers.authorization,'Bearer '+token)) return send(401,{error:'auth'});

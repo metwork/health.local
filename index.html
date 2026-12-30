@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>health.local · Übersicht</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head><body>
+<header><nav><strong><svg width="35" height="32" viewBox="0 0 36 32" aria-hidden="true"><path d="M2 17H9L14 4L21 28L26 12L29 17H34" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>health<span>.local</span></strong>
+<div id="account" hidden><small id="sync"></small><button id="refresh" aria-label="Aktualisieren">↻</button><button id="logout">Abmelden</button></div></nav></header>
+<main>
+<section id="login" hidden><form id="credentials" method="post">
+<svg viewBox="0 0 320 65" aria-hidden="true"><path d="M0 34H89L101 26L114 42L133 6L151 60L168 17L185 40L201 29L215 34H320" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+<h1>Dein Gesundheitsarchiv</h1><p>Melde dich mit dem READ_TOKEN aus der .env deines Servers an.</p>
+<label for="token">Zugangsschlüssel</label><input id="token" type="password" autocomplete="current-password" required>
+<button class="primary">Anmelden</button><p id="error" role="alert"></p></form></section>
+<section id="overview" hidden>
+<div class="top"><h1>Übersicht</h1><div id="ranges"><button data-n="7">7 Tage</button><button data-n="30">30 Tage</button><button data-n="90">90 Tage</button><button data-n="365">1 Jahr</button></div></div>
+<form id="dates"><label>Von <input id="from" type="date" required></label><label>Bis <input id="to" type="date" required></label><button>Anzeigen</button></form>
+<p id="info" role="status"></p><div id="metrics"></div>
+<article><div class="top"><div><h2 id="title"></h2><p id="subtitle"></p></div><b id="detail" aria-live="polite"></b></div>
+<canvas id="plot" tabindex="0" role="img" aria-label="Tagesverlauf. Mit Pfeiltasten durch die Tage navigieren."></canvas>
+<div id="legend"></div></article>
+<article><h2>Tageswerte</h2><div class="scroll"><table><thead><tr><th>Datum</th><th>Schritte</th><th>km</th><th>Aktiv · kcal</th><th>Schlaf</th><th>Ø Puls</th><th>Ruhepuls</th><th>kg</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+<footer>Zeitzone Europe/Berlin · Tageswerte nach Gerätedatum · Ein Strich steht für fehlende Daten.</footer>
+</section></main></body></html>

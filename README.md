@@ -27,9 +27,20 @@ The helper script creates .env only if it is missing, then runs the same Compose
 
 The health check probes /healthz every 30 seconds. To update, back up first, then run git pull --ff-only and docker compose up -d --build in the same directory. Keep the same Compose project name so the existing volume stays attached.
 
+### Web dashboard
+
+Visit the root of your HTTPS site and sign in with the existing READ_TOKEN from .env. Keep HMAC_SECRET on the webhook side. Never place either value in a URL. No new environment variables, migrations or changes on the phone are required. The dashboard uses German labels and local assets.
+
+- Select a metric card to change the chart. Choose 7, 30, 90 or 365 days or enter an inclusive range of up to 366 days. Tap a date on the plot or use the arrow keys to inspect that day. Refresh to see new deliveries.
+- Steps, kilometers and active energy use Apple daily totals. Missing totals stay blank. Use raw readings in Life Dashboard for heart rate. The chart shows daily means and the latest resting rate per day. Weight uses the last reading per day. Period averages include only days with data, including partial days.
+- Sleep uses the Berlin date when the session ended. Overlapping asleep stages count once, with deep, REM, light and unspecified sleep in priority order. Awake and in-bed stages are excluded. Sessions without usable stages are omitted. The session duration alone does not measure sleep.
+- Dates for timed samples use Europe/Berlin. Apple daily totals retain the phone's date. Travel may shift comparisons. A successful delivery does not guarantee every Apple Health type was sent.
+- POST /session exchanges the read token for a random, server-side session. The Secure, HttpOnly, SameSite=Strict cookie expires after eight hours. Sign out to revoke the session. Restarting the process clears all sessions. The browser session only grants access to the dashboard summary. The raw API still requires a bearer token.
+- Use HTTPS or localhost. Keep proxy access logs free of credentials. If upgrading a webhook-only proxy, enable the dashboard routes in the example below. A proxy already forwarding the entire site needs no route change.
+
 ### Connect your iPhone
 
-Docker publishes port 8787 on all host interfaces by default. Restrict direct access to trusted hosts. For local-only access, set PORT=127.0.0.1:8787 in .env. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Only expose POST /webhook. The server itself has no TLS or rate limiting. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
+Docker publishes port 8787 on all host interfaces by default. Restrict direct access to trusted hosts. For local-only access, set PORT=127.0.0.1:8787 in .env. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Expose only the routes you use. The example allows the dashboard and the webhook while keeping the raw API private. The server itself has no TLS or rate limiting. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
 
 Example Caddy site on the same host, with a placeholder hostname:
 
@@ -37,6 +48,10 @@ Example Caddy site on the same host, with a placeholder hostname:
         @hook {
             method POST
             path /webhook
+        }
+        @ui path / /app.js /style.css /session /dashboard
+        handle @ui {
+            reverse_proxy 127.0.0.1:8787
         }
         handle @hook {
             reverse_proxy 127.0.0.1:8787

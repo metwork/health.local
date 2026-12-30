@@ -82,3 +82,47 @@ test('10k measurements, warning, filter and pagination',async t=>{
   assert.deepEqual(await read('heart_rate&limit=2&after='+page.next),rows.slice(2,4));
   assert.deepEqual(await read('heart_rate&until='+date),[]);
 });
+test('Dashboard sessions are separate from API auth, expire on logout and cannot expose samples',async t=>{
+  const {base}=await fixture(t);
+  const headers={'X-Health-UI':'1',authorization:'Bearer '+token};
+  const page='/dashboard?from='+date+'&to='+date;
+  for(const path of ['/','/app.js','/style.css']) {
+    const r=await fetch(base+path);
+    assert.equal(r.status,200);
+    assert.equal((await r.text()).includes(token),false);
+  }
+  assert.equal((await fetch(base+page,{headers})).status,401);
+  assert.equal((await fetch(base+'/session',{method:'POST',headers:{authorization:headers.authorization}})).status,403);
+  const auth=await fetch(base+'/session',{method:'POST',headers});
+  const set=auth.headers.get('set-cookie');
+  assert.match(set,/HttpOnly; Secure; SameSite=Strict/);
+  const cookie={cookie:set.split(';')[0]};
+  assert.equal((await fetch(base+'/stats',{headers:cookie})).status,401);
+  const dashboard=await fetch(base+page,{headers:cookie});
+  assert.equal((await dashboard.json()).last,null);
+  for(const range of ['','?from=2025-02-29&to=2025-03-01','?from=2023-01-01&to=2026-01-01','?from=2026-01-01&to=2025-01-01'])
+    assert.equal((await fetch(base+'/dashboard'+range,{headers:cookie})).status,400);
+  await fetch(base+'/session',{method:'DELETE',headers:{...cookie,'X-Health-UI':'1'}});
+  assert.equal((await fetch(base+page,{headers:cookie})).status,401);
+});
+test('Berlin midnight, overlap, missing days and Apple totals',async t=>{
+  const {post,base}=await fixture(t);
+  const headers={'X-Health-UI':'1',authorization:'Bearer '+token};
+  const auth=await fetch(base+'/session',{method:'POST',headers});
+  const cookie=auth.headers.get('set-cookie').split(';')[0];
+  const a='2026-07-11T22:00:00Z',b='2026-07-12T00:00:00Z',c='2026-07-12T01:00:00Z';
+  await post(data(1,{
+    steps:[{uuid:'1',start_time:a,count:200}],daily_totals:[{date,steps:150,distance_meters:1700,active_calories:20}],
+    heart_rate:[{uuid:'x',time:a,bpm:58},{uuid:'y',time:b,bpm:72}],
+    weight:[{uuid:'a',time:a,kilograms:71},{uuid:'b',time:b,kilograms:70}],
+    resting_heart_rate:[{uuid:'a',time:b,bpm:54}],
+    sleep:[{uuid:'n',session_end_time:time,duration_seconds:36000,stages:[
+      {stage:'light',start_time:a,end_time:c},{stage:'deep',start_time:a,end_time:b},
+      {stage:'in_bed',start_time:a,end_time:time}]}]
+  }));
+  const r=await fetch(base+'/dashboard?from=2026-07-11&to='+date,{headers:{cookie}});
+  const {days}=await r.json();
+  assert.equal(days.length,2);
+  assert.equal(days[0].steps,undefined);
+  assert.deepEqual(days[1],{date,count:2,steps:150,distance:1.7,energy:20,low:58,high:72,pulse:65,weight:70,rest:54,sleep:3,stages:[2,0,1,0]});
+});
