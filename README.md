@@ -4,7 +4,7 @@ Self-hosted Apple Health archive for [Life Dashboard on iPhone](https://owen2820
 
 The name health.local is the project name. Use your own HTTPS hostname for the webhook.
 
-One iPhone per instance. Node.js 24 and SQLite. No npm dependencies.
+One iPhone per instance. Node.js 24 and SQLite. The only runtime dependency generates QR codes locally.
 
 ## Quick start
 
@@ -27,20 +27,48 @@ The helper script creates .env only if it is missing, then runs the same Compose
 
 The health check probes /healthz every 30 seconds. To update, back up first, then run git pull --ff-only and docker compose up -d --build in the same directory. Keep the same Compose project name so the existing volume stays attached.
 
-### Web dashboard
+### First sign-in and upgrades from token login
 
-Visit the root of your HTTPS site and sign in with the existing READ_TOKEN from .env. Keep HMAC_SECRET on the webhook side. Never place either value in a URL. No new environment variables, migrations or changes on the phone are required. The dashboard uses German labels and local assets.
+Open the dashboard over HTTPS or localhost. Before upgrading, take a database snapshot as described below. Keep your project directory, Docker volume and .env. Existing webhook deliveries and API clients keep working. Existing browser sessions require new enrollment.
 
-- Select a metric card to change the chart. Choose 7, 30, 90 or 365 days or enter an inclusive range of up to 366 days. Tap a date on the plot or use the arrow keys to inspect that day. Refresh to see new deliveries.
-- Steps, kilometers and active energy use Apple daily totals. Missing totals stay blank. Use raw readings in Life Dashboard for heart rate. The chart shows daily means and the latest resting rate per day. Weight uses the last reading per day. Period averages include only days with data, including partial days.
-- Sleep uses the Berlin date when the session ended. Overlapping asleep stages count once, with deep, REM, light and unspecified sleep in priority order. Awake and in-bed stages are excluded. Sessions without usable stages are omitted. The session duration alone does not measure sleep.
-- Dates for timed samples use Europe/Berlin. Apple daily totals retain the phone's date. Travel may shift comparisons. A successful delivery does not guarantee every Apple Health type was sent.
-- POST /session exchanges the read token for a random, server-side session. The Secure, HttpOnly, SameSite=Strict cookie expires after eight hours. Sign out to revoke the session. Restarting the process clears all sessions. The browser session only grants access to the dashboard summary. The raw API still requires a bearer token.
-- Use HTTPS or localhost. Keep proxy access logs free of credentials. If upgrading a webhook-only proxy, enable the dashboard routes in the example below. A proxy already forwarding the entire site needs no route change.
+    git pull --ff-only
+    docker compose up -d --build
+    docker compose exec health-local node scripts/reset-access.mjs https://health.example.org
+
+Replace the example origin with the address you actually use. The command above only issues a link for an unconfigured account. It supersedes any previous unused link. Alternatively set HEALTH_ORIGIN in .env before startup, then use the private setup link from `docker compose logs health-local`. Each restart before enrollment replaces the previous link. No new link is issued on startup after enrollment.
+
+The link grants permission to claim this archive. Keep it private, including in logs and screenshots. It works once and expires in one hour. If the printed address points to localhost, paste the link into the setup form on your own HTTPS site. The link fragment is removed from the browser address bar.
+
+1. Choose German or English. Enter your password twice. Use 16–200 Unicode characters including a letter, a number and a symbol. Spaces are allowed but do not count as symbols.
+2. Scan the QR code in a TOTP authenticator or enter the displayed secret manually. Enter a fresh six-digit code within 15 minutes. Keep both device clocks synchronized.
+3. Confirm the setup and open the dashboard. The default **Stay signed in for 30 days** persists through container restarts. Uncheck it for a 12-hour session on a shared device. Sign out before leaving a shared device.
+
+New logins require the password and a fresh authenticator code. The password is stored as a salted scrypt hash. Previously accepted time steps cannot be reused. Sessions are stored by digest, use a Secure, HttpOnly, SameSite=Strict cookie and expire at a fixed deadline. The oldest session is evicted when more than 32 devices are signed in.
+
+READ_TOKEN is still a separate bearer credential for /stats and /records. It cannot start a dashboard session. Keep those routes private even after setting up two-factor authentication. HMAC_SECRET is only for the signed webhook.
+
+**Lost access:** to remove the password, paired authenticator and all signed-in devices, run the following command on the server. It preserves the health archive, HMAC_SECRET and READ_TOKEN.
+
+    docker compose exec health-local node scripts/reset-access.mjs https://health.example.org --reset
+
+For native installations use `node --env-file=.env scripts/reset-access.mjs https://health.example.org --reset`. Run the command with the same DB_PATH as the server. The separate health.sqlite.auth file beside the archive contains the authenticator seed and session digests. Protect it like a secret. The analytics snapshot intentionally excludes it. After restoring to a fresh volume, enroll again. Protect the entire volume using encrypted storage.
+
+### Dashboard and trends
+
+- Select a metric card or choose a series from the chart menu. Use 7, 30, 90 or 365 days or an inclusive range of up to 366 days. Tap a point or use the arrow keys to inspect a day. Missing values appear as gaps. The table scrolls horizontally on small screens.
+- The cards show mean daily steps, sleep duration and mean heart rate plus the latest weight. They include the current day when selected. The period comparison excludes today and future dates. It compares available daily values to the immediately preceding period of equal calendar length. A difference is shown only when each period has at least 50% coverage. Check the sample counts before comparing.
+- The dashed line is a trailing seven-day mean. A point requires a recorded value on that completed day and at least four recorded days within the window. The first six windows can include earlier data.
+- Steps, distance, active energy and exercise minutes use Apple daily totals or the exercise ring. Weight, resting heart rate, body fat and VO₂ max use the latest daily reading. Pulse, HRV (SDNN), oxygen saturation and breathing rate use daily arithmetic means. Choose individual readings in Life Dashboard. HRV values explicitly labeled RMSSD are omitted.
+- Sleep uses the Berlin date when the session ended. Overlapping asleep stages count once, with deep, REM, light and unspecified sleep in priority order. Awake and in-bed stages are excluded. Sessions without usable stages are omitted. Timed samples use Europe/Berlin. Apple totals use the phone's calendar date, which can differ while traveling.
+- The relationships panel compares sleep with resting pulse and HRV on the waking day, and steps with sleep ending on the following calendar day. Pearson correlations require 14 complete pairs and variation in both series. These descriptive associations do not demonstrate causation.
+
+### Release numbering
+
+The footer shows the release date in Europe/Berlin, for example `2026.12.31`. Additional changed builds on that date use `-2`, `-3` and so on. Run `npm run build` after changing program files and commit `shared/version.mjs` with the change. The fingerprint ignores documentation, tests and line-ending changes. Unchanged builds keep the same number. CI and the Docker build check for stale versions. Refresh the page after updating.
 
 ### Connect your iPhone
 
-Docker publishes port 8787 on all host interfaces by default. Restrict direct access to trusted hosts. For local-only access, set PORT=127.0.0.1:8787 in .env. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Expose only the routes you use. The example allows the dashboard and the webhook while keeping the raw API private. The server itself has no TLS or rate limiting. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
+Docker publishes port 8787 on all host interfaces by default. Restrict direct access to trusted hosts. For local-only access, set PORT=127.0.0.1:8787 in .env. Use a trusted HTTPS reverse proxy reachable from your phone, preferably over a private network or VPN. Expose only the routes you use. The example allows the dashboard and the webhook while keeping the raw API private. Terminate TLS at the proxy. The server backs off after repeated login failures. Apply general traffic limits at the proxy. Preserve the request body and X-Signature header, disable body logging and allow up to 32 MiB per request.
 
 Example Caddy site on the same host, with a placeholder hostname:
 
@@ -115,8 +143,15 @@ The example uses Python 3.9+ with SQLite JSON support. An explicit time zone req
 
 Use Node.js 24.24 or newer in the 24.x line. Set HMAC_SECRET and READ_TOKEN in .env to different random values of at least 32 characters each. Generate each separately with openssl rand -hex 32.
 
-    node --test test.mjs
+    npm ci --ignore-scripts
+    npm test
+    npm run check
     node --env-file=.env server.mjs
     node backup.mjs snapshot.sqlite
 
 The native server defaults to 127.0.0.1:8080 and health.sqlite in the working directory. HOST and DB_PATH override these defaults. Tests use synthetic data and temporary databases. Never include real health records or credentials in issues, pull requests or test fixtures.
+
+On GitHub Actions the browser smoke test runs in Chrome at 375 and 1280 pixels with synthetic samples. To reproduce it with Google Chrome installed:
+
+    npm install --prefix browser-tests --no-save --ignore-scripts playwright-core@1.56.1
+    node browser-tests/dashboard.mjs

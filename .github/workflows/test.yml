@@ -19,6 +19,10 @@ jobs:
             npm run check
           fi
           node --test
+      - name: Test setup and insights on phone and desktop layouts
+        run: |
+          npm install --prefix browser-tests --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node browser-tests/dashboard.mjs
       - name: Check Compose and container startup
         run: |
           export HMAC_SECRET="$(openssl rand -hex 32)" READ_TOKEN="$(openssl rand -hex 32)"
