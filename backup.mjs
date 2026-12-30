@@ -1,0 +1,12 @@
+import {DatabaseSync,backup} from 'node:sqlite';
+import {existsSync} from 'node:fs';
+process.umask(0o077);
+const dest=process.argv[2];
+if(!dest||existsSync(dest)) throw Error('New backup path required');
+const db=new DatabaseSync(process.env.DB_PATH??'health.sqlite',{readOnly:true});
+await backup(db,dest);
+db.close();
+const copy=new DatabaseSync(dest,{readOnly:true});
+if(copy.prepare('PRAGMA quick_check').get().quick_check!=='ok') throw Error('Backup failed');
+copy.close();
+console.log('OK');

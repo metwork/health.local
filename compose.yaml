@@ -1,0 +1,24 @@
+services:
+  health-local:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${PORT:-8787}:8080"
+    environment:
+      HMAC_SECRET: "${HMAC_SECRET:?Run sh start.sh or configure HMAC_SECRET in .env}"
+      READ_TOKEN: "${READ_TOKEN:?Set READ_TOKEN in .env}"
+    volumes:
+      - health:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  health:
