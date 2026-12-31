@@ -37,9 +37,31 @@ try {
       assert.equal(upload.status,200);
       const password=randomBytes(24).toString('hex')+'a1!';
       const fits=async label=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' overflows at '+width);
-      await page.goto(server.setup(base));
+      const link=server.setup(base);
+      if(width===375) {
+        await page.goto(base);
+        await page.waitForSelector('#link');
+        await page.goto(base+'/#setup=short');
+        await page.waitForSelector('#error:not(:empty)');
+        assert.ok(await page.isVisible('#link'));
+        assert.equal(page.url(),base+'/');
+        // Change just the fragment in the open wizard, without a document load.
+        await page.evaluate(hash=>{location.hash=hash;},new URL(link).hash);
+      } else {
+        const fragment=new URL(link).hash;
+        for(const value of [link,fragment,fragment.slice('#setup='.length)]) {
+          await page.goto(base);
+          await page.fill('#link',value);
+          await page.click('#submit');
+          await page.waitForSelector('#repeat');
+          assert.equal(await page.inputValue('#link'),'');
+        }
+        await page.goto('about:blank');
+        await page.goto(link);
+      }
       await page.waitForSelector('#repeat');
       assert.equal(page.url(),base+'/');
+      assert.equal(await page.textContent('#error'),'');
       await fits('password');
       if(width>500) await page.selectOption('#language','en');
       await page.fill('#password',password);
@@ -70,6 +92,11 @@ try {
       await page.click('#logout');
       await page.waitForSelector('#password');
       await page.waitForFunction(async()=>!(await (await fetch('/session')).json()).expires);
+      // Reusing a setup link must leave an enrolled account at sign-in.
+      await page.goto(link);
+      await page.waitForFunction(()=>!location.hash);
+      await page.waitForSelector('#code');
+      assert.ok(await page.isHidden('#repeat'));
       now+=90000;
       await page.fill('#password',password);
       await page.fill('#code',code());

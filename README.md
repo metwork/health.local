@@ -37,7 +37,9 @@ Open the dashboard over HTTPS or localhost. Before upgrading, take a database sn
 
 Replace the example origin with the address you actually use. The command above only issues a link for an unconfigured account. It supersedes any previous unused link. Alternatively set HEALTH_ORIGIN in .env before startup, then use the private setup link from `docker compose logs health-local`. Each restart before enrollment replaces the previous link. No new link is issued on startup after enrollment.
 
-The link grants permission to claim this archive. Keep it private, including in logs and screenshots. It works once and expires in one hour. If the printed address points to localhost, paste the link into the setup form on your own HTTPS site. The link fragment is removed from the browser address bar.
+The link grants permission to claim this archive. Keep it private, including in logs and screenshots. It works once and expires in one hour.
+
+Open the link in a new tab or append the entire `#setup=…` fragment to your site's address in the open setup tab and press Enter. The wizard removes the fragment from the address bar and shows the password step. If the printed address points to localhost, you can also paste the full link, the fragment, or the 64-character code into the setup form on your own HTTPS site and select **Continue**.
 
 1. Choose German or English. Enter your password twice. Use 16–200 Unicode characters including a letter, a number and a symbol. Spaces are allowed but do not count as symbols.
 2. Scan the QR code in a TOTP authenticator or enter the displayed secret manually. Enter a fresh six-digit code within 15 minutes. Keep both device clocks synchronized.

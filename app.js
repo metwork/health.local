@@ -9,11 +9,22 @@ const localDate=d=>language==='de'?d.split('-').reverse().join('.'):d;
 const locale=()=>t('de-DE','en-GB');
 const fmt=(n,d=0)=>Number.isFinite(n)?n.toLocaleString(locale(),{maximumFractionDigits:d}):'—';
 const duration=n=>n==null?'—':Math.floor(Math.round(n*60)/60)+' h '+String(Math.round(n*60)%60).padStart(2,'0');
-let setupKey=new URLSearchParams(location.hash.slice(1)).get('setup')||'';
-if(location.hash) history.replaceState(null,'',location.pathname);
+function setupCode(input) {
+  const hash=input.indexOf('#');
+  const value=hash<0?input:new URLSearchParams(input.slice(hash+1)).get('setup');
+  if(value===null) return null;
+  return /^[a-f0-9]{64}$/.test(value)?value:'';
+}
+function takeSetupFragment() {
+  if(!location.hash) return null;
+  const key=setupCode(location.hash);
+  if(key!==null) history.replaceState(history.state,'',location.pathname+location.search);
+  return key;
+}
+let setupKey=takeSetupFragment();
 let mode='',password='',timer,expires=0,today,version,attempt=0;
 const copy={
-  unlock:['Einrichtung starten|Start setup','Öffne den privaten Link aus dem Serverprotokoll oder füge ihn hier ein.|Open the private link from the server log or paste it here.','Weiter|Continue'],
+  unlock:['Einrichtung starten|Start setup','Öffne den privaten Link im Browser oder füge hier den Link oder den Code ein und wähle „Weiter“.|Open the private link in your browser or paste the link or code here and select Continue.','Weiter|Continue'],
   password:['Passwort festlegen|Create your password','Wähle oben deine Sprache und erstelle ein Passwort für dein Archiv.|Choose your language above and create a password for your archive.','Weiter|Continue'],
   pair:['Authenticator verbinden|Connect your authenticator','Scanne den QR-Code mit deiner Authenticator-App und gib den sechsstelligen Code ein.|Scan the QR code with your authenticator app and enter the six-digit code.','Einrichtung abschließen|Finish setup'],
   ready:['Dein Archiv ist bereit|Your archive is ready','Passwort und Authenticator sind eingerichtet.|Your password and authenticator are set up.','Zur Übersicht|Open dashboard'],
@@ -113,14 +124,26 @@ async function statusInfo() {
   today=data.today;
   return data;
 }
+function showSetup(key) {
+  setupKey=key||'';
+  if(setupKey) el('link').value='';
+  enter(setupKey?'password':'unlock',key===''?translate(messages.format):'');
+  rules();
+}
+// A fragment-only navigation leaves the current document open.
+window.addEventListener('hashchange',()=>{
+  const key=takeSetupFragment();
+  if(key===null) return;
+  if(!version) setupKey=key;
+  else if(mode==='unlock') showSetup(key);
+});
 async function start() {
   const data=await statusInfo();
   let selected;
   try {selected=localStorage.getItem('language');} catch {}
   setLanguage(selected||data.language||'de');
   if(data.setup) {
-    enter(setupKey?'password':'unlock');
-    rules();
+    showSetup(setupKey);
   } else if(data.expires) {
     setupKey='';
     expires=data.expires;
@@ -139,6 +162,7 @@ function openDashboard() {
   if(expires) preset(30);
 }
 const messages={
+  format:'Prüfe den Einrichtungslink oder füge den vollständigen 64-stelligen Code ein.|Check the setup link or paste the full 64-character code.',
   link:'Link ungültig oder abgelaufen. Fordere einen neuen Link am Server an.|Link invalid or expired. Request a new link on the server.',
   password:'Prüfe die Passwortregeln.|Check the password requirements.',
   code:'Ungültiger Code. Prüfe die Uhrzeit und den Eintrag in der App.|Invalid code. Check your clock and authenticator entry.',
@@ -151,13 +175,7 @@ el('credentials').onsubmit=async event=>{
   event.preventDefault();
   if(!window.isSecureContext||el('submit').disabled) return;
   if(mode==='ready') return openDashboard();
-  if(mode==='unlock') {
-    const input=el('link').value.trim().split('#setup=').at(-1);
-    if(!/^[a-f0-9]{64}$/.test(input)) return text('error',translate(messages.link));
-    setupKey=input;
-    el('link').value='';
-    enter('password');rules();return;
-  }
+  if(mode==='unlock') return showSetup(setupCode(el('link').value.trim())??'');
   const first=mode==='password',finish=mode==='pair';
   if(first) {
     if(!validPassword(el('password').value)) return text('error',translate(messages.password));
