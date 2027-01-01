@@ -11,7 +11,7 @@ export function hashFiles(entries) {
   let hash=14695981039346656037n;
   for(const name of Object.keys(entries).sort()) {
     if(name==='shared/version.mjs'||/\.test\.mjs$/.test(name)||name==='test.mjs') continue;
-    if(!/\.(m?js|html|css)$/.test(name)&&!['package.json','package-lock.json'].includes(name)) continue;
+    if(!/\.(m?js|html|css|svg|png)$/.test(name)&&!['package.json','package-lock.json'].includes(name)) continue;
     for(const c of name+'\0'+entries[name].replaceAll('\r\n','\n')+'\0')
       hash=BigInt.asUintN(64,(hash^BigInt(c.codePointAt(0)))*1099511628211n);
   }
@@ -20,9 +20,9 @@ export function hashFiles(entries) {
 if(import.meta.main) {
   const root=new URL('../',import.meta.url);
   const files=['','shared/','scripts/'].flatMap(dir=>readdirSync(new URL(dir,root),{withFileTypes:true})
-    .filter(item=>item.isFile() && /\.(m?js|html|css|json)$/.test(item.name))
+    .filter(item=>item.isFile() && /\.(m?js|html|css|json|svg|png)$/.test(item.name))
     .map(item=>dir+item.name));
-  const current=hashFiles(Object.fromEntries(files.map(name=>[name,readFileSync(new URL(name,root),'utf8')])));
+  const current=hashFiles(Object.fromEntries(files.map(name=>[name,readFileSync(new URL(name,root),name.endsWith('.png')?'base64':'utf8')])));
   if(current!==fingerprint) {
     if(process.argv.includes('--check')) throw Error('Stale version. Run npm run build and commit shared/version.mjs.');
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date()).replaceAll('-','.');

@@ -62,6 +62,13 @@ try {
       await page.waitForSelector('#repeat');
       assert.equal(page.url(),base+'/');
       assert.equal(await page.textContent('#error'),'');
+      const icons=await page.locator('link[rel="icon"]').evaluateAll(links=>Promise.all(links.map(async link=>{
+        const image=new Image();
+        image.src=link.href;
+        await image.decode();
+        return [image.naturalWidth,image.naturalHeight];
+      })));
+      assert.deepEqual(icons,[[180,180],[40,40]]);
       await fits('password');
       if(width>500) await page.selectOption('#language','en');
       await page.fill('#password',password);

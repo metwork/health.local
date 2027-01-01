@@ -103,6 +103,20 @@ test('10k measurements, warning, filter and pagination',async t=>{
   assert.deepEqual(await read('heart_rate&limit=2&after='+page.next),rows.slice(2,4));
   assert.deepEqual(await read('heart_rate&until='+date),[]);
 });
+test('Dashboard icons load before sign-in through the original proxy paths',async t=>{
+  const {base}=await fixture(t);
+  const html=await (await fetch(base+'/')).text();
+  assert.match(html,/<link rel="apple-touch-icon"[^>]+href="\/\?icon=png"/);
+  for(const [ext,mime] of [['svg','image/svg+xml'],['png','image/png']]) {
+    assert.ok(html.includes('rel="icon" type="'+mime+'"'));
+    const r=await fetch(base+'/?icon='+ext);
+    assert.equal(r.status,200);
+    assert.equal(r.headers.get('content-type'),mime);
+    const data=Buffer.from(await r.arrayBuffer());
+    if(ext==='svg') assert.match(data.toString(),/^<svg /);
+    else assert.equal(data.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  }
+});
 test('Dashboard sessions are separate from API auth, expire on logout and cannot expose samples',async t=>{
   const {base,register}=await fixture(t);
   const headers={'X-Health-UI':'1',authorization:'Bearer '+token};

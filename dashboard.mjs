@@ -8,6 +8,8 @@ const read = name => readFileSync(new URL(name,import.meta.url),'utf8');
 // Serve the shared password rules in the existing script route for older reverse proxies.
 const files = new Map([
   ['/',[read('index.html'),'text/html']],
+  ['/favicon.svg',[read('favicon.svg'),'image/svg+xml']],
+  ['/favicon.png',[readFileSync(new URL('favicon.png',import.meta.url)),'image/png']],
   ['/app.js',["'use strict';\n"+read('shared/password-rule.mjs').replace(/^export /gm,'')+'\n'+read('app.js')+'\n'+read('charts.js'),'text/javascript']],
   ['/style.css',[read('style.css'),'text/css']]
 ]);
@@ -34,9 +36,12 @@ export function dashboard(db,file,clock) {
   async function handle(req,res,send) {
     const url=new URL(req.url,'http://localhost');
     const path=url.pathname;
-    if(req.method==='GET' && files.has(path)) {
-      const [body,mime]=files.get(path);
-      res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-store',
+    // Keep icons reachable through existing reverse proxies that allow only the original UI paths.
+    const icon=path==='/' && url.searchParams.get('icon');
+    const asset=files.get(icon==='svg'||icon==='png'?'/favicon.'+icon:path);
+    if(req.method==='GET' && asset) {
+      const [body,mime]=asset;
+      res.writeHead(200,{'Content-Type':mime.startsWith('image/')?mime:mime+'; charset=utf-8','Cache-Control':'no-store',
         'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
         'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
       res.end(body); return true;
